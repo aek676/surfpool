@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use solana_client::{nonblocking::rpc_client::RpcClient, rpc_request::RpcRequest};
+use solana_commitment_config::CommitmentConfig;
 use solana_keypair::Keypair;
 use solana_message::{Message, VersionedMessage};
 use solana_pubkey::Pubkey;
@@ -138,8 +139,14 @@ async fn a_script_registered_over_rpc_reacts_to_a_transaction(test_type: TestTyp
         lamports(&locker, &mirror) == 2_000_000
     })
     .await;
-    // A client reads the script's write as any account.
-    assert_eq!(rpc.get_balance(&mirror).await.unwrap(), 2_000_000);
+    // A client reads the script's write as any account. The script writes in the slot after the
+    // transfer's, so the write may not be finalized yet when the transfer is.
+    let balance = rpc
+        .get_balance_with_commitment(&mirror, CommitmentConfig::processed())
+        .await
+        .unwrap()
+        .value;
+    assert_eq!(balance, 2_000_000);
 
     transfer(&rpc, &payer, &recipient, 500_000).await;
     eventually("the script to see the second transfer", || {
